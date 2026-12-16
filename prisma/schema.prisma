@@ -1,0 +1,664 @@
+// This is your Prisma schema file for Neon PostgreSQL
+// Run: npx prisma db push  to create all tables in Neon
+// Run: npx prisma generate  to regenerate the client
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum AppRole {
+  admin
+  super_distributor
+  master_distributor
+  distributor
+  retailer
+
+  @@map("app_role")
+}
+
+// ─── Tables ─────────────────────────────────────────────────────────────────
+
+model Profile {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String    @unique @map("user_id") @db.Uuid
+  fullName        String    @default("") @map("full_name")
+  phone           String?
+  businessName    String?   @map("business_name")
+  aadhaarNumber   String?   @map("aadhaar_number")
+  panNumber       String?   @map("pan_number")
+  aadhaarImagePath String?  @map("aadhaar_image_path")
+  panImagePath    String?   @map("pan_image_path")
+  bankName        String?   @map("bank_name")
+  bankAccountNumber String? @map("bank_account_number")
+  bankIfsc        String?   @map("bank_ifsc")
+  bankAccountHolder String? @map("bank_account_holder")
+  parentId        String?   @map("parent_id") @db.Uuid
+  kycStatus       String    @default("pending") @map("kyc_status")
+  status          String    @default("active")
+  isMasterAdmin   Boolean   @default(false) @map("is_master_admin")
+  tpinHash        String?   @map("tpin_hash")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  parent          Profile?  @relation("ProfileHierarchy", fields: [parentId], references: [id])
+  children        Profile[] @relation("ProfileHierarchy")
+
+  @@map("profiles")
+}
+
+model AuthUser {
+  userId        String   @id @map("user_id") @db.Uuid
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("auth_users")
+}
+
+model UserRole {
+  id      String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId  String  @map("user_id") @db.Uuid
+  role    AppRole
+
+  @@unique([userId, role])
+  @@map("user_roles")
+}
+
+model Wallet {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @unique @map("user_id") @db.Uuid
+  balance        Decimal  @default(0.00) @db.Decimal(15, 2)
+  eWalletBalance Decimal  @default(0.00) @map("e_wallet_balance") @db.Decimal(15, 2)
+  t1Balance      Decimal  @default(0.00) @map("t1_balance") @db.Decimal(15, 2)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("wallets")
+}
+
+model EWalletCredit {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  amount      Decimal  @db.Decimal(15, 2)
+  availableAt DateTime @map("available_at")
+  consumed    Boolean  @default(false)
+  source      String   @default("commission")
+  referenceId String?  @map("reference_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("e_wallet_credits")
+}
+
+model WalletTransaction {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fromUserId      String?  @map("from_user_id") @db.Uuid
+  toUserId        String   @map("to_user_id") @db.Uuid
+  amount          Decimal  @db.Decimal(15, 2)
+  type            String   @default("transfer")
+  description     String?
+  reference       String?
+  fromBalanceAfter Decimal? @map("from_balance_after") @db.Decimal(15, 2)
+  toBalanceAfter  Decimal  @map("to_balance_after") @db.Decimal(15, 2)
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("wallet_transactions")
+}
+
+model CommissionSlab {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  serviceKey      String   @map("service_key")
+  serviceLabel    String   @map("service_label")
+  role            AppRole
+  commissionType  String   @default("flat") @map("commission_type")
+  commissionValue Decimal  @default(0) @map("commission_value")
+  minAmount       Decimal? @map("min_amount") @db.Decimal(15, 2)
+  maxAmount       Decimal? @map("max_amount") @db.Decimal(15, 2)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("commission_slabs")
+}
+
+model CommissionLog {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  slabId            String?  @map("slab_id") @db.Uuid
+  serviceKey        String   @map("service_key")
+  transactionAmount Decimal  @map("transaction_amount")
+  commissionAmount  Decimal  @map("commission_amount")
+  commissionType    String   @map("commission_type")
+  commissionValue   Decimal  @map("commission_value")
+  credited          Boolean  @default(false)
+  walletTxnId       String?  @map("wallet_txn_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@map("commission_logs")
+}
+
+model KycDocument {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  docType     String    @map("doc_type")
+  filePath    String    @map("file_path")
+  fileName    String    @map("file_name")
+  status      String    @default("pending")
+  reviewNote  String?   @map("review_note")
+  reviewedBy  String?   @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime? @map("reviewed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("kyc_documents")
+}
+
+model CompanyBankAccount {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bankName      String   @map("bank_name")
+  accountName   String   @map("account_name")
+  accountNumber String   @map("account_number")
+  ifscCode      String   @map("ifsc_code")
+  upiId         String?  @map("upi_id")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  fundRequests  FundRequest[]
+
+  @@map("company_bank_accounts")
+}
+
+model FundRequest {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requesterId      String              @map("requester_id") @db.Uuid
+  bankAccountId    String              @map("bank_account_id") @db.Uuid
+  amount           Decimal
+  paymentMode      String              @default("bank_transfer") @map("payment_mode")
+  paymentReference String              @map("payment_reference")
+  paymentDate      DateTime            @db.Date @map("payment_date")
+  receiptPath      String?             @map("receipt_path")
+  receiptName      String?             @map("receipt_name")
+  remarks          String?
+  status           String              @default("pending")
+  approvedBy       String?             @map("approved_by") @db.Uuid
+  approvedAt       DateTime?           @map("approved_at")
+  rejectionReason  String?             @map("rejection_reason")
+  walletTxnId      String?             @map("wallet_txn_id") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  bankAccount      CompanyBankAccount  @relation(fields: [bankAccountId], references: [id])
+
+  @@map("fund_requests")
+}
+
+model Notification {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String
+  message   String
+  type      String   @default("info")
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("notifications")
+}
+
+model ServiceConfig {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  serviceKey   String   @unique @map("service_key")
+  serviceLabel String   @map("service_label")
+  routePath    String   @map("route_path")
+  isEnabled    Boolean  @default(true) @map("is_enabled")
+  icon         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("service_config")
+}
+
+model UserServiceOverride {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String  @map("user_id") @db.Uuid
+  serviceKey String  @map("service_key")
+  isEnabled  Boolean @default(true) @map("is_enabled")
+  disabledBy String? @map("disabled_by") @db.Uuid
+
+  @@unique([userId, serviceKey])
+  @@map("user_service_overrides")
+}
+
+model UserCommissionOverride {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  setBy           String   @map("set_by") @db.Uuid
+  targetUserId    String   @map("target_user_id") @db.Uuid
+  serviceKey      String   @map("service_key")
+  serviceLabel    String   @map("service_label")
+  commissionType  String   @default("flat") @map("commission_type")
+  commissionValue Decimal  @default(0) @map("commission_value") @db.Decimal(15, 2)
+  minAmount       Decimal? @map("min_amount") @db.Decimal(15, 2)
+  maxAmount       Decimal? @map("max_amount") @db.Decimal(15, 2)
+  chargeType      String   @default("flat") @map("charge_type")
+  chargeValue     Decimal  @default(0) @map("charge_value") @db.Decimal(15, 2)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("user_commission_overrides")
+}
+
+model SupportTicket {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  subject    String
+  message    String    @db.Text
+  category   String    @default("general")
+  status     String    @default("open")
+  adminReply String?   @map("admin_reply") @db.Text
+  repliedBy  String?   @map("replied_by") @db.Uuid
+  repliedAt  DateTime? @map("replied_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@map("support_tickets")
+}
+
+model StaffPermission {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId              String   @unique @map("user_id") @db.Uuid
+  
+  // Section Masters
+  canManageUsers      Boolean  @default(false) @map("can_manage_users_master")
+  canManageFinance    Boolean  @default(false) @map("can_manage_finance_master")
+  canManageCommissions Boolean @default(false) @map("can_manage_commissions_master")
+  canManageServices   Boolean  @default(false) @map("can_manage_services_master")
+  canManageSupport    Boolean  @default(false) @map("can_manage_support_master")
+  canManageInventory  Boolean  @default(false) @map("can_manage_inventory_master")
+
+  // Users Section (Sub-actions)
+  canCreateUsers      Boolean  @default(false) @map("can_create_users")
+  canEditUsers        Boolean  @default(false) @map("can_edit_users")
+  canBlockUsers       Boolean  @default(false) @map("can_block_users")
+  canDeleteUsers      Boolean  @default(false) @map("can_delete_users")
+  canManageUserServices Boolean @default(false) @map("can_manage_user_services")
+  canChangeUserRoles  Boolean  @default(false) @map("can_change_user_roles")
+  canResetUserPasswords Boolean @default(false) @map("can_reset_user_passwords")
+  canViewUserDocs     Boolean  @default(true)  @map("can_view_user_docs")
+  
+  // Finance Section (Sub-actions)
+  canApproveFundRequests  Boolean @default(false) @map("can_approve_fund_requests")
+  canRejectFundRequests   Boolean @default(false) @map("can_reject_fund_requests")
+  canManageBankAccounts   Boolean @default(false) @map("can_manage_bank_accounts")
+  canViewTransactions     Boolean @default(true)  @map("can_view_transactions")
+  canPerformWalletTransfer Boolean @default(false) @map("can_perform_wallet_transfer")
+  
+  // Commissions Section (Sub-actions) -- (Already has a master-like flag)
+  
+  // Services & Config (Sub-actions)
+  canManageGlobalServices Boolean @default(false) @map("can_manage_services") // Renamed to avoid collision
+  canManageSettings   Boolean  @default(false) @map("can_manage_settings")
+  canManageSecurity   Boolean  @default(false) @map("can_manage_security")
+  
+  // Support & Reports (Sub-actions)
+  canReplySupportTickets Boolean @default(true) @map("can_reply_support_tickets")
+  canViewReports        Boolean  @default(true) @map("can_view_reports")
+
+  // Inventory Section (Sub-actions)
+  canManageQrInventory       Boolean @default(false) @map("can_manage_qr_inventory")
+  canManagePosInventory      Boolean @default(false) @map("can_manage_pos_inventory")
+  canManageSoundboxInventory Boolean @default(false) @map("can_manage_soundbox_inventory")
+  
+  grantedBy           String   @map("granted_by") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("staff_permissions")
+}
+
+model Transaction {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  serviceType String   @map("service_type") // aeps, dmt, bbps, recharge, payout
+  type        String?
+  sender      String?
+  beneficiary String?
+  bank        String?
+  consumer    String?
+  category    String?
+  provider    String?
+  amount      Decimal? @db.Decimal(15, 2)
+  status      String   @default("pending")
+  refId       String?  @map("ref_id")
+  clientRefId String?  @map("client_ref_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("transactions")
+}
+
+model SettlementConfig {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  minSettlementAmount   Decimal  @default(100) @map("min_settlement_amount") @db.Decimal(15, 2)
+  maxSettlementAmount   Decimal  @default(500000) @map("max_settlement_amount") @db.Decimal(15, 2)
+  settlementFeeType     String   @default("flat") @map("settlement_fee_type")
+  settlementFeeValue    Decimal  @default(5) @map("settlement_fee_value") @db.Decimal(15, 2)
+  autoSettlementEnabled Boolean  @default(false) @map("auto_settlement_enabled")
+  settlementSchedule    String   @default("instant") @map("settlement_schedule")
+  posT0Settlement       Boolean  @default(true) @map("pos_t0_settlement")
+  userDailyLimit        Boolean  @default(true) @map("user_daily_limit")
+  t1CutoffTime          String   @default("10:00 AM") @map("t1_cutoff_time")
+  updatedBy             String?  @map("updated_by") @db.Uuid
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settlement_configs")
+}
+
+model UserSettlementSetting {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                  String   @unique @map("user_id") @db.Uuid
+  settlementType          String   @default("T0") @map("settlement_type")
+  t0DailyLimit            Decimal  @default(0) @map("t0_daily_limit") @db.Decimal(15, 2)
+  t0TodayUsed             Decimal  @default(0) @map("t0_today_used") @db.Decimal(15, 2)
+  lastUsedDate            String?  @map("last_used_date")
+  allocatedDownlineLimit  Decimal  @default(0) @map("allocated_downline_limit") @db.Decimal(15, 2)
+  remainingSelfLimit      Decimal  @default(100000) @map("remaining_self_limit") @db.Decimal(15, 2)
+  isT0Enabled             Boolean  @default(true) @map("is_t0_enabled")
+  updatedBy               String?  @map("updated_by") @db.Uuid
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  @@map("user_settlement_settings")
+}
+
+model SettlementHold {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  amount      Decimal   @db.Decimal(15, 2)
+  reason      String
+  status      String    @default("active")
+  placedBy    String    @map("placed_by") @db.Uuid
+  releasedBy  String?   @map("released_by") @db.Uuid
+  releasedAt  DateTime? @map("released_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("settlement_holds")
+}
+
+model SettlementRequest {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  amount            Decimal   @db.Decimal(15, 2)
+  fee               Decimal   @default(0) @db.Decimal(15, 2)
+  netAmount         Decimal   @map("net_amount") @db.Decimal(15, 2)
+  settlementType    String    @default("manual") @map("settlement_type")
+  payoutMode        String    @default("bank_transfer") @map("payout_mode")
+  status            String    @default("pending")
+  bankName          String?   @map("bank_name")
+  bankAccountNumber String?   @map("bank_account_number")
+  bankIfsc          String?   @map("bank_ifsc")
+  bankAccountHolder String?   @map("bank_account_holder")
+  referenceId       String?   @map("reference_id")
+  failureReason     String?   @map("failure_reason")
+  remarks           String?
+  processedBy       String?   @map("processed_by") @db.Uuid
+  processedAt       DateTime? @map("processed_at")
+  walletTxnId       String?   @map("wallet_txn_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@map("settlement_requests")
+}
+
+model SettlementAuditLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  settlementId String?  @map("settlement_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  actionBy     String   @map("action_by") @db.Uuid
+  action       String
+  details      String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("settlement_audit_logs")
+}
+
+model SystemLimitConfig {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  defaultDailyLimit   Decimal  @default(100000) @map("default_daily_limit") @db.Decimal(15, 2)
+  defaultPerTxnLimit Decimal  @default(25000) @map("default_per_txn_limit") @db.Decimal(15, 2)
+  globalUnlimited     Boolean  @default(false) @map("global_unlimited")
+  updatedBy           String?  @map("updated_by") @db.Uuid
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("system_limit_configs")
+}
+
+model UserLimit {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  dailyLimit       Decimal? @map("daily_limit") @db.Decimal(15, 2)
+  perTxnLimit      Decimal? @map("per_txn_limit") @db.Decimal(15, 2)
+  isUnlimited      Boolean  @default(false) @map("is_unlimited")
+  todayUsedAmount  Decimal  @default(0) @map("today_used_amount") @db.Decimal(15, 2)
+  lastUsedDate     String?  @map("last_used_date")
+  updatedBy        String?  @map("updated_by") @db.Uuid
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("user_limits")
+}
+
+model LimitAuditLog {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  targetUserId         String   @map("target_user_id") @db.Uuid
+  actionBy             String   @map("action_by") @db.Uuid
+  action               String
+  previousDailyLimit   Decimal? @map("previous_daily_limit") @db.Decimal(15, 2)
+  newDailyLimit        Decimal? @map("new_daily_limit") @db.Decimal(15, 2)
+  previousPerTxnLimit  Decimal? @map("previous_per_txn_limit") @db.Decimal(15, 2)
+  newPerTxnLimit       Decimal? @map("new_per_txn_limit") @db.Decimal(15, 2)
+  details              String?
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  @@map("limit_audit_logs")
+}
+
+model SystemLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  userEmail String?  @map("user_email")
+  userRole  String?  @map("user_role")
+  action    String
+  module    String   @default("SYSTEM")
+  severity  String   @default("info")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  details   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("system_activity_logs")
+}
+
+
+
+
+model QrFundRequest {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  qrId              String    @map("qr_id")
+  referenceId       String    @unique @map("reference_id")
+  upstreamRequestId String?   @map("upstream_request_id")
+  amount            Decimal   @db.Decimal(15, 2)
+  charge            Decimal   @default(0) @db.Decimal(15, 2)
+  chargeType        String?   @default("flat") @map("charge_type")
+  chargeValue       Decimal?  @default(0) @map("charge_value") @db.Decimal(15, 2)
+  netCredit         Decimal   @map("net_credit") @db.Decimal(15, 2)
+  utrNumber         String    @map("utr_number")
+  screenshotPath    String?   @map("screenshot_path")
+  qrImagePath       String?   @map("qr_image_path")
+  remarks           String?
+  status            String    @default("pending")
+  rejectionReason   String?   @map("rejection_reason")
+  walletTxnId       String?   @map("wallet_txn_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at")
+  reviewedAt        DateTime? @map("reviewed_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@map("qr_fund_requests")
+}
+
+model QrInventory {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  qrId           String    @unique @map("qr_id")
+  label          String    @default("Store QR")
+  vpa            String?
+  companyName    String?   @map("company_name")
+  isActive       Boolean   @default(true) @map("is_active")
+  assignedUserId String?   @map("assigned_user_id") @db.Uuid
+  status         String    @default("available")
+  imageUrl       String?   @map("image_url")
+  assignedAt     DateTime? @map("assigned_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  assignments    QrInventoryAssignment[]
+
+  @@map("qr_inventory")
+}
+
+model QrInventoryAssignment {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  qrInventoryId String      @map("qr_inventory_id") @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  assignedBy    String?     @map("assigned_by") @db.Uuid
+  assignedAt    DateTime    @default(now()) @map("assigned_at")
+
+  qrInventory   QrInventory @relation(fields: [qrInventoryId], references: [id], onDelete: Cascade)
+
+  @@unique([qrInventoryId, userId])
+  @@map("qr_inventory_assignments")
+}
+
+model DeviceInventory {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category       String    // "POS" | "SOUNDBOX"
+  serialNumber   String    @map("serial_number")
+  companyName    String?   @map("company_name")
+  label          String?
+  terminalId     String?   @map("terminal_id")
+  merchantId     String?   @map("merchant_id")
+  isActive       Boolean   @default(true) @map("is_active")
+  assignedUserId String?   @map("assigned_user_id") @db.Uuid
+  status         String    @default("available")
+  assignedAt     DateTime? @map("assigned_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([category, serialNumber])
+  @@map("device_inventory")
+}
+
+model InventoryCompany {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category  String   // "POS" | "QR" | "SOUNDBOX"
+  name      String
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([category, name])
+  @@map("inventory_companies")
+}
+
+model PosTransaction {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  txnId                  String    @unique @map("txn_id")
+  userId                 String?   @map("user_id") @db.Uuid
+  deviceId               String?   @map("device_id") @db.Uuid
+  mid                    String?
+  tid                    String?
+  deviceSerial           String?   @map("device_serial")
+  amount                 Decimal   @db.Decimal(15, 2)
+  currencyCode           String    @default("INR") @map("currency_code")
+  paymentMode            String?   @map("payment_mode")
+  paymentCardType        String?   @map("payment_card_type")
+  paymentCardBrand       String?   @map("payment_card_brand")
+  subType                String?   @map("sub_type")
+  classification         String?
+  rrNumber               String?   @map("rr_number")
+  postingDate            DateTime? @map("posting_date")
+  status                 String    @default("PENDING")
+  authCode               String?   @map("auth_code")
+  batchNumber            String?   @map("batch_number")
+  customerName           String?   @map("customer_name")
+  customerReceiptUrl     String?   @map("customer_receipt_url")
+  formattedPan           String?   @map("formatted_pan")
+  settlementStatus       String?   @map("settlement_status")
+  txnType                String?   @map("txn_type")
+  creditedAmount         Decimal?  @map("credited_amount") @db.Decimal(15, 2)
+  holdWalletBalanceAfter Decimal?  @map("hold_wallet_balance_after") @db.Decimal(15, 2)
+  walletBalanceAfter     Decimal?  @map("wallet_balance_after") @db.Decimal(15, 2)
+  chargeAmount           Decimal?  @default(0) @map("charge_amount") @db.Decimal(15, 2)
+  netCreditAmount        Decimal?  @default(0) @map("net_credit_amount") @db.Decimal(15, 2)
+  settlementType         String?   @default("T0") @map("settlement_type")
+  walletCredited         Boolean   @default(false) @map("wallet_credited")
+  source                 String    @default("webhook")
+  rawPayload             Json?     @map("raw_payload")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([mid])
+  @@index([tid])
+  @@index([deviceSerial])
+  @@index([status])
+  @@map("pos_transactions")
+}
+
+model PosWebhookConfig {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @unique @map("user_id") @db.Uuid
+  callbackUrl   String?   @map("callback_url")
+  lastStatus    Int?      @map("last_status")
+  lastAttemptAt DateTime? @map("last_attempt_at")
+  lastError     String?   @map("last_error")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@map("pos_webhook_configs")
+}
+
+model AnnouncementBanner {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title       String
+  imageUrl    String   @map("image_url")
+  linkUrl     String?  @map("link_url")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("announcement_banners")
+}
+
+model NightCutoffConfig {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key             String   @unique @default("default")
+  isCutoffActive  Boolean  @default(false) @map("is_cutoff_active")
+  cutoffTime      String   @default("22:30") @map("cutoff_time")
+  servicesBlocked String   @default("payout,bbps,cc_bill_pay") @map("services_blocked")
+  updatedBy       String?  @map("updated_by") @db.Uuid
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("night_cutoff_configs")
+}

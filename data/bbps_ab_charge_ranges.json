@@ -1,0 +1,42 @@
+[
+  {
+    "id": "bbps_ab_1",
+    "minAmount": 100,
+    "maxAmount": 50000,
+    "rateType": "FLAT_FEE",
+    "rateValue": 30,
+    "newRate": null,
+    "sortOrder": 0,
+    "status": "Active"
+  },
+  {
+    "id": "bbps_ab_2",
+    "minAmount": 50001,
+    "maxAmount": 100000,
+    "rateType": "FLAT_FEE",
+    "rateValue": 40,
+    "newRate": null,
+    "sortOrder": 1,
+    "status": "Active"
+  },
+  {
+    "id": "bbps_ab_3",
+    "minAmount": 100001,
+    "maxAmount": 150000,
+    "rateType": "FLAT_FEE",
+    "rateValue": 50,
+    "newRate": null,
+    "sortOrder": 2,
+    "status": "Active"
+  },
+  {
+    "id": "bbps_ab_4",
+    "minAmount": 150001,
+    "maxAmount": 200000,
+    "rateType": "FLAT_FEE",
+    "rateValue": 60,
+    "newRate": null,
+    "sortOrder": 3,
+    "status": "Active"
+  }
+]
