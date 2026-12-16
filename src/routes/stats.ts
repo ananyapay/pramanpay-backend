@@ -287,10 +287,12 @@ router.get("/admin", requireAuth, async (req: AuthRequest, res) => {
       where: {
         createdAt: { gte: todayStart },
         status: {
-          notIn: [
-            "failed", "Failed", "FAILED",
-            "cancelled", "Cancelled", "CANCELLED",
-            "rejected", "Rejected", "REJECTED",
+          in: [
+            "success", "Success", "SUCCESS",
+            "completed", "Completed", "COMPLETED",
+            "settled", "Settled", "SETTLED",
+            "authorized", "Authorized", "AUTHORIZED",
+            "captured", "Captured", "CAPTURED",
           ],
         },
       },

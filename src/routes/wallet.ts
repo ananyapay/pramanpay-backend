@@ -542,6 +542,11 @@ router.post("/adjust", requireAuth, transactionRateLimiter, async (req: AuthRequ
     return res.status(400).json({ error: "Invalid adjustment type. Must be 'credit' or 'debit'" });
   }
 
+  const cleanDesc = String(req.body?.description || "").trim();
+  if (!cleanDesc || cleanDesc.length < 3) {
+    return res.status(400).json({ error: "A valid description / UTR / reason (min 3 characters) is required for wallet adjustment." });
+  }
+
   try {
     const callerId = req.userId!;
     const callerRole = await prisma.userRole.findFirst({ where: { userId: callerId } });
