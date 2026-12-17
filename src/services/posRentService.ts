@@ -239,8 +239,23 @@ export async function getPendingPosRentAlertForUser(userId: string): Promise<{
     if (day < Math.max(1, deductionDay - 1)) return null;
 
     const history = loadPosRentalHistory();
+    const [yr, mo] = monthKey.split("-").map(Number);
+    const monthStartUtc = new Date(Date.UTC(yr, mo - 1, 1, 0, 0, 0) - 330 * 60 * 1000);
+    const dbPaid = await prisma.walletTransaction.findFirst({
+      where: {
+        fromUserId: userId,
+        createdAt: { gte: monthStartUtc },
+        OR: [
+          { type: { in: ["pos_rent", "pos_monthly_rent", "pos_rental"] } },
+          { reference: { startsWith: `POS_RENT_${monthKey}` } },
+          { AND: [{ description: { contains: "POS", mode: "insensitive" } }, { description: { contains: "Rent", mode: "insensitive" } }] },
+        ],
+      },
+      select: { id: true },
+    });
     const alreadyPaid =
       Boolean(u.rentClearedThisMonth) ||
+      Boolean(dbPaid) ||
       history.some((h) => h.userId === userId && h.monthKey === monthKey && h.status === "success");
     if (alreadyPaid) return null;
 
